@@ -6,7 +6,149 @@ O mínimo de código para mostrar a arquitetura: **guardar políticas num banco 
 > Funcionar bem nos exemplos não garante funcionar bem nos documentos da empresa. Este sistema **apoia** a análise;
 > ele não substitui a pessoa que decide.
 
-## As peças
+## Passo a passo: do zero ao primeiro teste
+
+Seis etapas. A primeira só se faz uma vez por computador; as outras levam uns 30 minutos na primeira vez (a maior
+parte é download) e 2 minutos nas seguintes.
+
+### Etapa 1. Preparar a máquina (uma vez por computador)
+
+Siga os passos 1 a 4 do **[PREPARAR-MAQUINA.md](PREPARAR-MAQUINA.md)**: conferir a máquina, instalar o WSL2 com o
+Ubuntu, limitar a memória (`.wslconfig`) e instalar o Docker dentro do Ubuntu.
+
+No fim, este comando, num PowerShell, deve mostrar "Hello from Docker!":
+
+```powershell
+wsl -d Ubuntu -- docker run --rm hello-world
+```
+
+> **Por que tudo começa com `wsl -d Ubuntu --`?** O Docker e o git ficam dentro do Ubuntu (WSL), não no Windows.
+> O prefixo manda o comando para lá, na mesma pasta em que o PowerShell está.
+
+### Etapa 2. Baixar o projeto
+
+Abra o **PowerShell** (Iniciar → digite PowerShell → Enter; não precisa ser como administrador) e rode, um por vez:
+
+```powershell
+cd "$HOME\Documents"
+```
+
+```powershell
+wsl -d Ubuntu -- git clone https://github.com/ArthurRodr1gues/validador.git
+```
+
+```powershell
+cd validador
+```
+
+O projeto fica em `Documentos\validador`.
+
+- **Se o repositório for privado,** o `git clone` pede `Username` (o usuário do GitHub) e `Password`: aí vai um
+  **token de acesso** do GitHub, não a senha da conta. Para colar no terminal, use o **botão direito** do mouse;
+  nada aparece na tela enquanto cola, e isso é normal.
+- **Sem git, também funciona:** no GitHub, botão verde **Code** → **Download ZIP**; extraia em `Documentos` e
+  renomeie a pasta para `validador`.
+
+### Etapa 3. Subir o sistema
+
+Ainda no PowerShell, dentro da pasta `validador`:
+
+```powershell
+wsl -d Ubuntu -- docker compose up -d --build
+```
+
+**Na primeira vez demora** (10 a 20 minutos, conforme a internet): o Docker baixa as imagens, monta o programa e
+o serviço `baixar-modelos` baixa os dois modelos (cerca de 2,5 GB). Para acompanhar o download dos modelos (saia
+com `Ctrl+C`; isso não para nada):
+
+```powershell
+wsl -d Ubuntu -- docker compose logs -f baixar-modelos
+```
+
+Confira se está tudo de pé:
+
+```powershell
+wsl -d Ubuntu -- docker compose ps -a
+```
+
+Deve mostrar `banco` e `ollama` como **(healthy)**, `app` como **Up** e `baixar-modelos` como **Exited (0)**
+(ele termina depois de baixar; é assim mesmo).
+
+### Etapa 4. Abrir a tela
+
+No navegador: **http://localhost:8091**
+
+A tela tem três partes: **1. Guardar uma política**, **2. Validar um documento** e **3. Validações anteriores**,
+e o botão vermelho **Apagar tudo** no canto.
+
+### Etapa 5. Testar com os documentos fictícios
+
+Os dois PDFs de teste estão na pasta `exemplos` do projeto (`Documentos\validador\exemplos`):
+
+| Arquivo | O que é |
+|---|---|
+| `Politica curta - Contratacao de Servicos.pdf` | política fictícia com 5 regras: cotações, vigência, certidão, pagamento e multa |
+| `Documento curto - Processo DEMO-001.pdf` | processo de contratação fictício de meia página, com assinatura prevista para 20/12/2026 |
+
+**a) Guardar a política.** Em **1. Guardar uma política**, clique em **Escolher arquivo**, abra a pasta
+`exemplos`, escolha `Politica curta - Contratacao de Servicos.pdf` e clique em **Guardar**. Em 1 ou 2 segundos
+aparece na lista: **#1 Politica curta - Contratacao de Servicos.pdf (5 trechos)**. Clique no nome para abrir o PDF
+original, guardado no banco.
+
+**b) Validar o documento.** Em **2. Validar um documento**, escolha `Documento curto - Processo DEMO-001.pdf`,
+deixe selecionada a política **#1** e clique em **Validar**. Aparece "Validando…": **espere cerca de 1 min 30 s**
+(na primeira validação depois de subir, uns 30 s a mais, porque o modelo é carregado na memória). Não feche a aba.
+
+**c) Conferir o resultado.** Aparece uma tabela com uma linha por regra:
+
+- **Regra da política:** o trecho da política avaliado;
+- **Blocos que a busca vetorial trouxe:** os 2 trechos do documento mais parecidos com a regra, achados pelo banco;
+- **Análise do modelo:** a explicação do modelo e o que ele respondeu;
+- **Resultado (com trava):** o veredito final, depois de conferir que o modelo copiou de verdade a regra e o documento.
+
+O resultado esperado:
+
+| Regra | Resultado esperado | Por quê |
+|---|---|---|
+| 1. Cotações | **Não conforme** | o documento tem só duas cotações; a política exige três |
+| 2. Vigência | **Não conforme** | o contrato tem renovação automática, que a política proíbe |
+| 3. Regularidade fiscal | **Conforme** | a certidão vale até 09/05/2027, depois da assinatura (20/12/2026) |
+| 4. Pagamento | **Conforme** | a conta é do próprio fornecedor, com o mesmo CNPJ |
+| 5. Multa rescisória | **Conforme** | 5%, abaixo do limite de 10% |
+
+Nos testes, esse exemplo deu **5 de 5** em todas as execuções. Se alguma regra sair diferente, rode a validação de
+novo e leia a seção [Riscos e adaptação contínua](#riscos-e-adaptação-contínua): o modelo pequeno pode variar.
+
+**d) Ver de novo depois.** Em **3. Validações anteriores**, clique numa validação para reabrir o resultado, ou em
+**PDF original** para abrir o documento validado.
+
+### Etapa 6. Depois do teste
+
+- **Limpar os testes:** botão **Apagar tudo** (pede para digitar `APAGAR`). Apaga políticas e validações do banco;
+  os modelos e os arquivos do projeto continuam.
+- **Parar o sistema** (na pasta `validador`):
+
+  ```powershell
+  wsl -d Ubuntu -- docker compose stop
+  ```
+
+- **Liberar a memória do computador** (o processo `vmmem` some): `wsl --shutdown`. Nada se perde.
+- **Usar de novo outro dia:** abra o PowerShell, rode `cd "$HOME\Documents\validador"` e repita a etapa 3 (agora
+  leva poucos segundos) e a etapa 4.
+- **Atualizar o projeto** quando houver mudanças no GitHub:
+
+  ```powershell
+  wsl -d Ubuntu -- git pull
+  ```
+
+  e depois `wsl -d Ubuntu -- docker compose up -d --build`.
+
+Dicas e problemas comuns (WSL que desliga sozinho, `docker` não reconhecido, falta de memória, porta ocupada):
+[PREPARAR-MAQUINA.md](PREPARAR-MAQUINA.md#no-dia-a-dia).
+
+## Como funciona
+
+### As peças
 
 | Peça | O que faz |
 |---|---|
@@ -14,7 +156,7 @@ O mínimo de código para mostrar a arquitetura: **guardar políticas num banco 
 | **Ollama** (`ollama`) | roda os modelos no próprio computador: `nomic-embed-text` (texto → vetor) e `qwen2.5:3b` (analisa) |
 | **Python / FastAPI** (`app`) | o programa e a tela |
 
-## Os arquivos (cerca de 230 linhas de Python)
+### Os arquivos (cerca de 230 linhas de Python)
 
 | Arquivo | Etapa |
 |---|---|
@@ -23,8 +165,10 @@ O mínimo de código para mostrar a arquitetura: **guardar políticas num banco 
 | `app/modelo.py` | **2.** as duas chamadas ao Ollama: `vetores()` e `perguntar()` |
 | `app/main.py` | **3.** o fluxo: guardar política, validar documento, trava anti-alucinação |
 | `app/tela.html` | a tela |
+| `docker-compose.yml` | os serviços: `banco`, `ollama`, `baixar-modelos` e `app` |
+| `exemplos/` | a política e o documento fictícios |
 
-## O fluxo
+### O fluxo
 
 **Guardar uma política**
 1. O PDF é dividido em trechos (cada regra com o seu título).
@@ -40,44 +184,6 @@ O mínimo de código para mostrar a arquitetura: **guardar políticas num banco 
 **O prompt importa:** com o qwen2.5:3b, uma versão curta das instruções fez o modelo responder "Insuficiente" com a resposta na frente dele, e chamar de Conforme um contrato com renovação automática. As instruções passo a passo de `main.py`, a etiqueta `<requisito>` e os blocos na ordem do documento deram 5 de 5 certas em 3 execuções seguidas.
 
 A data de referência vem do próprio documento ("Assinatura prevista: dd/mm/aaaa"); sem ela, é a data de hoje.
-
-## Como rodar
-
-**Máquina nova?** Siga antes o [PREPARAR-MAQUINA.md](PREPARAR-MAQUINA.md): WSL2, Docker e limite de memória.
-
-Abra o PowerShell **nesta pasta** (no Explorador de Arquivos, abra a pasta, clique na barra de endereço, digite
-`powershell` e tecle Enter). O Docker roda dentro do WSL, por isso os comandos começam com `wsl -d Ubuntu --`.
-
-Subir (na primeira vez, também monta o programa e baixa os modelos):
-
-```powershell
-wsl -d Ubuntu -- docker compose up -d --build
-```
-
-Abra **http://localhost:8091**.
-
-Parar:
-
-```powershell
-wsl -d Ubuntu -- docker compose stop
-```
-
-## Exemplo para testar
-
-Na pasta `exemplos/`:
-
-- `Politica curta - Contratacao de Servicos.pdf`: 5 regras (cotações, vigência, certidão, pagamento e multa);
-- `Documento curto - Processo DEMO-001.pdf`: meia página, com assinatura prevista para 20/12/2026.
-
-Guarde a política, valide o documento contra ela e espere cerca de 1 min 30 s. O resultado esperado:
-
-| Regra | Resultado | Por quê |
-|---|---|---|
-| 1. Cotações | Não conforme | só duas cotações; a política exige três |
-| 2. Vigência | Não conforme | renovação automática, que a política proíbe |
-| 3. Regularidade fiscal | Conforme | certidão válida até 09/05/2027, depois da assinatura |
-| 4. Pagamento | Conforme | conta do próprio fornecedor, mesmo CNPJ |
-| 5. Multa rescisória | Conforme | 5%, abaixo do limite de 10% |
 
 ## Limitações conhecidas
 

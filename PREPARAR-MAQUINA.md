@@ -133,16 +133,11 @@ wsl -d Ubuntu -- docker compose version
 
 O primeiro deve mostrar "Hello from Docker!", e o segundo, a versão do Compose (v2 ou mais nova).
 
-## 5. Primeira subida
+## 5. Próximo passo
 
-Siga a seção **"Como rodar"** do [README.md](README.md). Na primeira vez, o serviço `baixar-modelos` baixa os
-dois modelos (cerca de 2,5 GB, precisa de internet); depois disso, tudo funciona sem internet. Acompanhe com:
-
-```powershell
-wsl -d Ubuntu -- docker compose logs -f baixar-modelos
-```
-
-Quando ele terminar, `wsl -d Ubuntu -- docker compose ps -a` mostra `baixar-modelos` como **Exited (0)**.
+A máquina está pronta. Volte ao [README.md](README.md#etapa-2-baixar-o-projeto) e siga da **Etapa 2** (baixar o
+projeto) em diante. Na primeira subida, o sistema baixa os modelos (cerca de 2,5 GB, precisa de internet); depois
+disso, tudo funciona sem internet.
 
 ---
 
