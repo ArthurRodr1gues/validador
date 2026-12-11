@@ -1,0 +1,3 @@
+# Textos com fim de linha LF no repositório; PDFs como binário.
+* text=auto eol=lf
+*.pdf binary
